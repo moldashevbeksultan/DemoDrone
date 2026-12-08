@@ -1,6 +1,8 @@
 package com.dronelab.customizer.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -34,15 +36,18 @@ public class DroneConfiguration {
     @Column(nullable = false, length = 140)
     private String title;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "color_scheme_json", nullable = false, columnDefinition = "jsonb")
     private String colorSchemeJson;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "selected_components_json", nullable = false, columnDefinition = "jsonb")
     private String selectedComponentsJson;
 
     @Column(name = "calculated_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal calculatedPrice;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "calculated_specs_json", nullable = false, columnDefinition = "jsonb")
     private String calculatedSpecsJson;
 

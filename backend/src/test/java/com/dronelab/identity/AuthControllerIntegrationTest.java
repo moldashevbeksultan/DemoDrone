@@ -78,12 +78,14 @@ class AuthControllerIntegrationTest {
         String firstRefreshToken = loginJson.get("refreshToken").asText();
 
         // 4. Refresh token rotation
-        mockMvc.perform(post("/api/v1/auth/refresh")
+        MvcResult refreshResult = mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new RefreshTokenRequest(firstRefreshToken))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.refreshToken").isNotEmpty());
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty()).andReturn();
+
+        String nextRefresh = objectMapper.readTree(refreshResult.getResponse().getContentAsString()).get("refreshToken").asText();
 
         // 5. Reusing old refresh token triggers reuse detection (401)
         mockMvc.perform(post("/api/v1/auth/refresh")
@@ -91,5 +93,8 @@ class AuthControllerIntegrationTest {
                         .content(objectMapper.writeValueAsString(new RefreshTokenRequest(firstRefreshToken))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("REFRESH_TOKEN_REUSED"));
+        mockMvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RefreshTokenRequest(nextRefresh))))
+                .andExpect(status().isUnauthorized());
     }
 }

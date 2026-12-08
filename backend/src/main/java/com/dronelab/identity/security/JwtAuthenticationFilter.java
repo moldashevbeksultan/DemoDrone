@@ -7,7 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -34,10 +34,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         String token = authHeader.substring(7);
-        if (jwtService.isTokenValid(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
-            String email = jwtService.extractEmail(token);
-            UserDetails userDetails = userDetailsService.loadUserByUsername(email);
-            if (userDetails.isEnabled()) {
+        if (SecurityContextHolder.getContext().getAuthentication() == null) {
+          try {
+            var claims = jwtService.parseClaims(token);
+            var userDetails = userDetailsService.loadUserByUsername(claims.get("email",String.class));
+            // Pre-V9 tokens remain valid only until the first password change.
+            Long version = claims.get("sessionVersion",Long.class);
+            if (claims.getExpiration()!=null && userDetails.isEnabled()
+                    && userDetails.getId().toString().equals(claims.getSubject())
+                    && userDetails.getSessionVersion()==(version==null ? 0L : version)) {
                 UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                         userDetails,
                         null,
@@ -46,6 +51,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authToken);
             }
+          } catch (io.jsonwebtoken.JwtException | IllegalArgumentException | UsernameNotFoundException ignored) {
+              // Continue anonymously. Spring Security rejects protected routes.
+          }
         }
 
         filterChain.doFilter(request, response);

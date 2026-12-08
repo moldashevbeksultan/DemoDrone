@@ -11,7 +11,7 @@ interface FavoriteItem {
 }
 
 export const FavoritesPage: React.FC = () => {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const [items, setItems] = useState<FavoriteItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export const FavoritesPage: React.FC = () => {
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [locale]);
 
   const remove = async (id: string) => {
     try {
@@ -54,7 +54,7 @@ export const FavoritesPage: React.FC = () => {
             <div style={{ fontWeight: 700 }}>{item.title}</div>
             <div style={{ color: 'var(--neon-cyan)' }}>${item.price}</div>
           </div>
-          <button className="btn-secondary" onClick={() => void remove(item.id)}>
+          <button aria-label={t('remove') + ' ' + item.title} className="btn-secondary" onClick={() => void remove(item.id)}>
             <Trash2 size={16} />
           </button>
         </div>

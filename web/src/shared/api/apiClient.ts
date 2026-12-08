@@ -66,6 +66,7 @@ apiClient.interceptors.response.use(
         localStorage.removeItem('dronelab_access_token');
         localStorage.removeItem('dronelab_refresh_token');
         localStorage.removeItem('dronelab_user');
+        window.dispatchEvent(new Event('dronelab:logout'));
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;

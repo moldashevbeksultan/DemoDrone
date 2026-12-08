@@ -44,6 +44,8 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
+        if (request.password().getBytes(StandardCharsets.UTF_8).length>72)
+            throw new AppException(HttpStatus.BAD_REQUEST,"INVALID_PASSWORD","Password exceeds 72 UTF-8 bytes");
         String normalizedEmail = request.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new AppException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "User with this email already exists");
@@ -67,12 +69,14 @@ public class AuthService {
     @Transactional
     public AuthResponse login(LoginRequest request) {
         String normalizedEmail = request.email().trim().toLowerCase();
+        // Serialize credential checks and token issuance with password changes.
+        User user = userRepository.findLockedByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new AppException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid credentials"));
+        if (user.getSessionVersion()>0 && request.password().getBytes(StandardCharsets.UTF_8).length>72)
+            throw new AppException(HttpStatus.UNAUTHORIZED,"INVALID_CREDENTIALS","Invalid credentials");
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
         );
-
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
-                .orElseThrow(() -> new AppException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid credentials"));
 
         if (!user.isActive()) {
             throw new AppException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "Account is disabled");
@@ -82,9 +86,12 @@ public class AuthService {
         return issueTokenPair(user, platform, request.deviceInfo(), UUID.randomUUID());
     }
 
-    @Transactional
+    @Transactional(noRollbackFor=AppException.class)
     public AuthResponse refresh(RefreshTokenRequest request) {
         String tokenHash = sha256(request.refreshToken());
+        // Lock user before token, in the same order as a password reset.
+        User user = refreshTokenRepository.ownerId(tokenHash).flatMap(userRepository::findLockedById)
+                .orElseThrow(() -> new AppException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Invalid refresh token"));
         RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new AppException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Invalid refresh token"));
 
@@ -99,7 +106,6 @@ public class AuthService {
             throw new AppException(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_EXPIRED", "Refresh token expired");
         }
 
-        User user = stored.getUser();
         if (!user.isActive()) {
             throw new AppException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "Account is disabled");
         }

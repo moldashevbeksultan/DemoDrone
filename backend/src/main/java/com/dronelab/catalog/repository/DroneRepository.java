@@ -12,12 +12,19 @@ import java.util.UUID;
 
 public interface DroneRepository extends JpaRepository<Drone, UUID> {
 
-    Optional<Drone> findBySlugAndActiveTrue(String slug);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "category")
+    Optional<Drone> findBySlugAndActiveTrueAndCategoryActiveTrue(String slug);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "category")
+    Optional<Drone> findByIdAndActiveTrueAndCategoryActiveTrue(UUID id);
+
+    @Query("select d from Drone d join fetch d.category c where c.active=true and d.active=true and d.customizable=true and d.stockQty>0 and (:slug is null or c.slug=:slug) order by d.basePrice, d.id")
+    java.util.List<Drone> candidates(@Param("slug") String slug);
 
     @Query("""
     SELECT d FROM Drone d
     JOIN FETCH d.category c
-    WHERE d.active = true
+    WHERE d.active = true AND c.active = true
       AND (:categorySlug IS NULL OR c.slug = :categorySlug)
       AND (:featured IS NULL OR d.featured = :featured)
       AND (:customizable IS NULL OR d.customizable = :customizable)

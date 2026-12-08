@@ -1,11 +1,14 @@
-import React, { Component, Suspense, useEffect, useRef } from 'react';
+import React, { Component, Suspense, useEffect, useRef, useMemo } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { OrbitControls, Environment, ContactShadows, useGLTF } from '@react-three/drei';
+import { OrbitControls, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { CameraPreset, ComponentSlot, CustomizerComponentOption } from './types';
 
+import { createDrone } from '../../../../arena-engine/src/model';
 interface DroneScene3DProps {
+  droneSku: string;
+  categorySlug: string;
   baseModelGlbUrl?: string;
   requiredBaseGlbName: string;
   hullColorHex: string;
@@ -13,6 +16,7 @@ interface DroneScene3DProps {
   selectedComponents: Partial<Record<ComponentSlot, CustomizerComponentOption>>;
   cameraPreset: CameraPreset;
   zoomTrigger: { delta: number; seq: number };
+  onContextLost: () => void;
   onMissingAsset?: (assetName: string) => void;
 }
 
@@ -53,106 +57,43 @@ const GlbModelMesh: React.FC<{ url: string; hullColorHex: string }> = ({ url, hu
   return <primitive object={scene} scale={1} />;
 };
 
-const ProceduralDroneFallback: React.FC<{
-  hullColorHex: string;
-  ledColorHex: string;
-  hasPropGuards: boolean;
-  hasCamera: boolean;
-  hasBattery: boolean;
-}> = ({ hullColorHex, ledColorHex, hasPropGuards, hasCamera, hasBattery }) => {
-  const armPositions: Array<[number, number, number]> = [
-    [-0.9, 0, -0.9],
-    [0.9, 0, -0.9],
-    [-0.9, 0, 0.9],
-    [0.9, 0, 0.9],
-  ];
-
-  return (
-    <group>
-      {/* Central Graphite/Custom Hull */}
-      <mesh position={[0, 0.05, 0]} castShadow>
-        <boxGeometry args={[0.9, 0.22, 1.3]} />
-        <meshStandardMaterial color={hullColorHex} metalness={0.65} roughness={0.28} />
-      </mesh>
-
-      {/* Neon LED Strip */}
-      <mesh position={[0, 0.17, 0]}>
-        <boxGeometry args={[0.92, 0.04, 1.32]} />
-        <meshStandardMaterial color={ledColorHex} emissive={ledColorHex} emissiveIntensity={2.2} />
-      </mesh>
-
-      {/* Arms, Motors & Propellers */}
-      {armPositions.map(([x, y, z], idx) => (
-        <group key={idx}>
-          <mesh position={[x * 0.5, y, z * 0.5]} rotation={[0, idx % 2 === 0 ? Math.PI / 4 : -Math.PI / 4, 0]}>
-            <boxGeometry args={[0.1, 0.08, 1.35]} />
-            <meshStandardMaterial color="#1f2937" metalness={0.7} roughness={0.35} />
-          </mesh>
-          {/* Motor */}
-          <mesh position={[x, y + 0.1, z]}>
-            <cylinderGeometry args={[0.14, 0.14, 0.18, 24]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.2} />
-          </mesh>
-          {/* Propeller */}
-          <mesh position={[x, y + 0.22, z]}>
-            <boxGeometry args={[0.85, 0.02, 0.09]} />
-            <meshStandardMaterial color="#00f0ff" transparent opacity={0.75} />
-          </mesh>
-          {/* Optional Protective Guard */}
-          {hasPropGuards && (
-            <mesh position={[x, y + 0.16, z]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[0.48, 0.025, 12, 32]} />
-              <meshStandardMaterial color={ledColorHex} emissive={ledColorHex} emissiveIntensity={0.6} />
-            </mesh>
-          )}
-        </group>
-      ))}
-
-      {/* Camera Gimbal */}
-      {hasCamera && (
-        <group position={[0, -0.18, 0.55]}>
-          <mesh>
-            <sphereGeometry args={[0.16, 20, 20]} />
-            <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.2} />
-          </mesh>
-          <mesh position={[0, 0, 0.14]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.07, 0.07, 0.08, 16]} />
-            <meshStandardMaterial color="#38bdf8" metalness={0.9} roughness={0.1} />
-          </mesh>
-        </group>
-      )}
-
-      {/* Battery Pack */}
-      {hasBattery && (
-        <mesh position={[0, 0.24, -0.1]}>
-          <boxGeometry args={[0.45, 0.16, 0.72]} />
-          <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.4} />
-        </mesh>
-      )}
-    </group>
+function Assembly({ profile }: { profile: Parameters<typeof createDrone>[0] }) {
+  const model = useMemo(() => createDrone(profile), [profile]);
+  useEffect(
+    () => () => {
+      model.traverse((node) => {
+        if (node instanceof THREE.Mesh) {
+          node.geometry.dispose();
+          node.material.dispose();
+        }
+      });
+    },
+    [model],
   );
-};
+  return <primitive object={model} />;
+}
 
 const CameraRigController: React.FC<{
   preset: CameraPreset;
   zoomTrigger: { delta: number; seq: number };
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
 }> = ({ preset, zoomTrigger, controlsRef }) => {
-  const { camera } = useThree();
+  const { camera, size, invalidate } = useThree();
 
   useEffect(() => {
     const positions: Record<CameraPreset, [number, number, number]> = {
-      ISO: [3.2, 2.2, 3.2],
+      ISO: [2.45, 3.25, 3.95],
       TOP: [0, 4.5, 0.01],
       BOTTOM: [0, -4.5, 0.01],
       FRONT: [0, 0.5, 4.4],
       SIDE: [4.4, 0.5, 0],
     };
     const [x, y, z] = positions[preset];
-    camera.position.set(x, y, z);
+    camera.position.set(x, y, z).multiplyScalar(Math.max(1, size.height / size.width));
+    invalidate();
     camera.lookAt(0, 0, 0);
     controlsRef.current?.update();
-  }, [preset, camera, controlsRef]);
+  }, [preset, camera, controlsRef, size.width, size.height, invalidate]);
 
   useEffect(() => {
     if (zoomTrigger.seq === 0) return;
@@ -166,6 +107,8 @@ const CameraRigController: React.FC<{
 };
 
 export const DroneScene3D: React.FC<DroneScene3DProps> = ({
+  droneSku,
+  categorySlug,
   baseModelGlbUrl,
   requiredBaseGlbName,
   hullColorHex,
@@ -174,22 +117,38 @@ export const DroneScene3D: React.FC<DroneScene3DProps> = ({
   cameraPreset,
   zoomTrigger,
   onMissingAsset,
+  onContextLost,
 }) => {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
 
-  const fallbackNode = (
-    <ProceduralDroneFallback
-      hullColorHex={hullColorHex}
-      ledColorHex={ledColorHex}
-      hasPropGuards={Boolean(selectedComponents.PROP_GUARD)}
-      hasCamera={Boolean(selectedComponents.CAMERA_GIMBAL)}
-      hasBattery={Boolean(selectedComponents.BATTERY)}
-    />
+  const partsKey = JSON.stringify(
+    Object.fromEntries(Object.entries(selectedComponents).map(([k, v]) => [k, v?.sku])),
   );
+  const profile = useMemo(
+    () => ({ droneSku, categorySlug, hullColorHex, ledColorHex, parts: JSON.parse(partsKey) }),
+    [droneSku, categorySlug, hullColorHex, ledColorHex, partsKey],
+  );
+  const fallbackNode = <Assembly profile={profile} />;
 
   return (
-    <div style={{ width: '100%', height: '100%', minHeight: 480, borderRadius: 'var(--radius-lg)', overflow: 'hidden', background: 'radial-gradient(circle at center, #131b2e 0%, #07090e 100%)', border: '1px solid var(--border-subtle)' }}>
-      <Canvas shadows camera={{ position: [3.2, 2.2, 3.2], fov: 45 }}>
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        borderRadius: 'var(--radius-lg)',
+        overflow: 'hidden',
+        background: 'radial-gradient(circle at center, #344460 0%, #0a1120 100%)',
+        border: '1px solid var(--border-subtle)',
+      }}
+    >
+      <Canvas
+        onCreated={({ gl }) =>
+          gl.domElement.addEventListener('webglcontextlost', onContextLost, { once: true })
+        }
+        dpr={[1, 1.5]}
+        frameloop="demand"
+        camera={{ position: [3.2, 2.2, 3.2], fov: 45 }}
+      >
         <ambientLight intensity={0.6} />
         <directionalLight position={[5, 8, 5]} intensity={1.4} castShadow />
         <pointLight position={[-4, 2, -4]} intensity={0.8} color="#00f0ff" />
@@ -207,9 +166,16 @@ export const DroneScene3D: React.FC<DroneScene3DProps> = ({
           )}
         </Suspense>
 
-        <ContactShadows position={[0, -0.9, 0]} opacity={0.5} scale={10} blur={2} far={4} />
-        <Environment preset="city" />
-        <OrbitControls ref={controlsRef} enableDamping dampingFactor={0.08} minDistance={1.8} maxDistance={8} />
+        <hemisphereLight intensity={1.9} groundColor="#586280" />
+        <directionalLight position={[-4, 2, -3]} intensity={3} color="#72ddff" />
+        <OrbitControls
+          ref={controlsRef}
+          enableDamping
+          dampingFactor={0.08}
+          minDistance={1.8}
+          enablePan={false}
+          maxDistance={16}
+        />
         <CameraRigController preset={cameraPreset} zoomTrigger={zoomTrigger} controlsRef={controlsRef} />
       </Canvas>
     </div>

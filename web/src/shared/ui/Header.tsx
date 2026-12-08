@@ -4,12 +4,12 @@ import { ShoppingCart, Heart, User, LogOut, Globe, Menu } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from '../../features/auth/AuthContext';
 
-export const Header: React.FC<{ onToggleSidebar: () => void }> = ({ onToggleSidebar }) => {
+export const Header: React.FC<{ open: boolean; onToggleSidebar: () => void }> = ({ open, onToggleSidebar }) => {
   const { locale, setLocale, t } = useLanguage();
   const { user, isAuthenticated, logout } = useAuth();
 
   return (
-    <header style={{
+    <header className="site-header" style={{
       position: 'sticky',
       top: 0,
       zIndex: 40,
@@ -23,7 +23,7 @@ export const Header: React.FC<{ onToggleSidebar: () => void }> = ({ onToggleSide
       padding: '0 24px',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <button className="btn-secondary" onClick={onToggleSidebar} aria-label="Toggle Menu" style={{ padding: '8px 10px' }}>
+        <button className="btn-secondary" onClick={onToggleSidebar} id="menu-trigger" aria-label={t('menu')} aria-expanded={open} aria-controls="navigation" style={{ padding: '8px 10px' }}>
           <Menu size={18} />
         </button>
         <Link to="/" style={{ fontSize: '1.25rem', fontWeight: 800, letterSpacing: '0.08em' }}>
@@ -34,14 +34,14 @@ export const Header: React.FC<{ onToggleSidebar: () => void }> = ({ onToggleSide
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <button
           className="btn-secondary"
-          onClick={() => setLocale(locale === 'ru' ? 'en' : 'ru')}
+          aria-label={locale === 'ru' ? 'Switch to English' : 'Переключить на русский'} onClick={() => setLocale(locale === 'ru' ? 'en' : 'ru')}
           style={{ padding: '6px 12px', fontSize: '0.85rem' }}
         >
           <Globe size={15} />
           {locale.toUpperCase()}
         </button>
 
-        <Link to="/favorites" className="btn-secondary" style={{ padding: '8px 10px' }} title={t('navFavorites')}>
+        <Link to="/favorites" className="btn-secondary header-favorites" style={{ padding: '8px 10px' }} title={t('navFavorites')}>
           <Heart size={18} />
         </Link>
 
@@ -51,9 +51,9 @@ export const Header: React.FC<{ onToggleSidebar: () => void }> = ({ onToggleSide
 
         {isAuthenticated ? (
           <>
-            <Link to="/profile" className="btn-secondary" style={{ padding: '8px 12px' }}>
+            <Link to="/profile" aria-label={t('navProfile')} className="btn-secondary" style={{ padding: '8px 12px' }}>
               <User size={16} />
-              <span style={{ fontSize: '0.85rem' }}>{user?.fullName}</span>
+              <span className="header-user" style={{ fontSize: '0.85rem' }}>{user?.fullName}</span>
             </Link>
             <button className="btn-secondary" onClick={() => void logout()} style={{ padding: '8px 10px' }} title={t('navLogout')}>
               <LogOut size={16} />

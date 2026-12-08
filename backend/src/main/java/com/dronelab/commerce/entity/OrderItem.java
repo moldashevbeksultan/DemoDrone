@@ -32,6 +32,7 @@ public class OrderItem {
     @Column(name = "item_title_snapshot", nullable = false, length = 200)
     private String itemTitleSnapshot;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "config_snapshot_json", nullable = false, columnDefinition = "jsonb")
     private String configSnapshotJson;
 

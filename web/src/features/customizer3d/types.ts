@@ -1,4 +1,5 @@
 export type ComponentSlot =
+  | 'FRAME'
   | 'PROPELLER'
   | 'MOTOR'
   | 'CAMERA_GIMBAL'
@@ -11,6 +12,7 @@ export type CameraPreset = 'ISO' | 'TOP' | 'BOTTOM' | 'FRONT' | 'SIDE';
 export interface CustomizerComponentOption {
   id: string;
   sku: string;
+  stockQty: number;
   slot: ComponentSlot;
   name: string;
   priceDelta: number;
@@ -38,6 +40,10 @@ export interface ColorOption {
 
 export interface CustomizerSchema {
   droneId: string;
+  droneSku: string;
+  categorySlug: string;
+  maxPayloadG: number;
+  compatibleBuildCount: number;
   droneName: string;
   basePrice: number;
   baseWeightG: number;
@@ -49,10 +55,12 @@ export interface CustomizerSchema {
   colors: ColorOption[];
 }
 
-export interface CalculatedBuildStats {
-  totalPrice: number;
-  totalWeightG: number;
-  estimatedFlightTimeMin: number;
-  thrustToWeight: number;
-  compatibilityErrors: string[];
-}
+export const slots: Record<ComponentSlot, [string, string]> = {
+  FRAME: ['Рама', 'Frame'],
+  PROPELLER: ['Винты', 'Propellers'],
+  MOTOR: ['Моторы', 'Motors'],
+  CAMERA_GIMBAL: ['Камера', 'Camera'],
+  BATTERY: ['Аккумулятор', 'Battery'],
+  LED_KIT: ['Подсветка', 'Lighting'],
+  PROP_GUARD: ['Защита винтов', 'Prop guards'],
+};

@@ -5,6 +5,9 @@ export interface DronePhysicsProfile {
   thrustToWeight: number;
   totalWeightG: number;
   estimatedFlightTimeMin: number;
+  droneSku?: string;
+  categorySlug?: string;
+  parts?: Record<string,string>;
   hullColorHex: string;
   ledColorHex: string;
 }
@@ -21,6 +24,7 @@ export interface ArenaTelemetry {
 }
 
 export interface ArenaInputState {
+  strafe?: number; // -1..1, local right
   throttle: number; // -1..1
   yaw: number;      // -1..1
   ascend: number;   // -1..1

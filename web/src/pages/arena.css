@@ -1,0 +1,71 @@
+.arena { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.arena section { padding: clamp(12px, 3vw, 22px); }
+.arena h2 { font-size: 1.2rem; margin-bottom: 10px; }
+.arena p { color: var(--text-secondary); margin: 10px 0; }
+.arena fieldset { border: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+.arena label { min-width: 0; }
+.arena select { margin-top: 4px; }
+.flight { scroll-margin-top: 68px; }
+.flight-row, .telemetry { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-variant-numeric: tabular-nums; }
+.flight-row { padding: 10px 0; border-top: 1px solid var(--border-subtle); }
+.flight-row strong { color: var(--neon-cyan); }
+.telemetry { font-size: .89rem; margin-bottom: 8px; }
+.flight-view { height: clamp(155px, 45vh, 470px); height: clamp(155px, 45svh, 470px); overflow: hidden; border-radius: 10px; }
+.flight-pad { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; margin-top: 8px; }
+.flight-pad button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; min-height: 52px; padding: 4px; font-size: clamp(.81rem, 3.5vw, 1rem); overflow-wrap: anywhere; }
+.flight-pad button:active { background: var(--neon-cyan); color: var(--bg-primary); }
+@media (orientation: landscape) and (max-height: 520px) {
+  .arena .flight:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px; }
+  .telemetry { grid-column: 1 / -1; }
+  .flight-view { height: max(128px, calc(100svh - 145px)); }
+}
+
+.thumb-pad, .thumb-help { display: none; }
+@media (pointer: coarse), (max-width: 760px) {
+  .keyboard-help, .flight-pad { display: none; }
+  .thumb-help { display: block; }
+  body:has(.in-flight) { overflow: hidden; overscroll-behavior: none; }
+  .arena .flight.in-flight:not([hidden]) {
+    position: fixed; inset: 0; z-index: 80; height: 100vh; height: 100dvh;
+    display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto;
+    gap: 8px; border: 0; border-radius: 0; background: var(--bg-primary);
+    padding: max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  }
+  .in-flight .flight-view { width: 100%; height: 100%; min-height: 0; }
+  .in-flight .telemetry { margin: 0; font-size: .8rem; }
+  .thumb-pad {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .stick-group { display: grid; justify-items: center; gap: 4px; font-size: .85rem; color: #d3e7fa; }
+  .stick {
+    width: min(41vw, 25svh, 208px); aspect-ratio: 1; border-radius: 50%; position: relative;
+    touch-action: none; border: 2px solid #477385; box-shadow: inset 0 0 18px #00eaff17;
+    background: radial-gradient(circle, #153345 0 26%, transparent 27%), #091724ed;
+  }
+  .stick > * { position: absolute; pointer-events: none; }
+  .stick > span:nth-child(1), .stick > span:nth-child(2) { left: 50%; transform: translateX(-50%); font-size: .77rem; }
+  .stick > span:nth-child(1) { top: 6%; }
+  .stick > span:nth-child(2) { bottom: 6%; }
+  .stick > span:nth-child(3), .stick > span:nth-child(4) { top: 50%; transform: translateY(-54%); font-size: 2rem; color: #80d7e6; }
+  .stick > span:nth-child(3) { left: 9%; }
+  .stick > span:nth-child(4) { right: 9%; }
+  .stick-cap {
+    width: 32%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%,-50%);
+    background: radial-gradient(circle at 40% 36%, #8ff8ff, #16b5d1 65%, #065674);
+    border: 2px solid #abfaff; box-shadow: 0 3px 12px #0009;
+  }
+  .flight-actions { grid-column: 1/-1; display: flex; gap: 12px; justify-content: center; }
+  .flight-actions button { min-width: 110px; }
+  .flight-actions [aria-pressed=true] { background: var(--neon-cyan); color: #071420; }
+}
+@media (orientation: landscape) and (pointer: coarse), (orientation: landscape) and (max-width: 760px) {
+  .arena .flight.in-flight:not([hidden]) { grid-template-rows: auto minmax(0,1fr); }
+  .in-flight .flight-view, .thumb-pad { grid-area: 2 / 1; }
+  .thumb-pad { z-index: 1; display: flex; align-items: end; justify-content: space-between; position: relative; padding: 8px; pointer-events: none; }
+  .stick-group, .flight-actions { pointer-events: auto; }
+  .stick-group { text-shadow: 0 1px 3px black; }
+  .stick { width: min(26vw, 47svh, 200px); }
+  .flight-actions { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); gap: 6px; }
+  .flight-actions button { min-width: 0; padding: 6px 10px; }
+}

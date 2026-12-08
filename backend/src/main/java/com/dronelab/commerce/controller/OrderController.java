@@ -1,147 +1,143 @@
 package com.dronelab.commerce.controller;
 
+import com.dronelab.commerce.CommerceAccess;
+import com.dronelab.commerce.entity.*;
+import com.dronelab.commerce.repository.*;
+import com.dronelab.catalog.entity.Drone;
 import com.dronelab.catalog.repository.DroneRepository;
-import com.dronelab.commerce.entity.Cart;
-import com.dronelab.commerce.entity.CartItem;
-import com.dronelab.commerce.entity.Order;
-import com.dronelab.commerce.entity.OrderItem;
-import com.dronelab.commerce.repository.CartRepository;
-import com.dronelab.commerce.repository.OrderRepository;
 import com.dronelab.common.exception.AppException;
-import com.dronelab.customizer.repository.DroneConfigurationRepository;
+import com.dronelab.customizer.service.BuildService;
 import com.dronelab.identity.security.UserPrincipal;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
+import static org.springframework.http.HttpStatus.*;
 
 @RestController
 @RequestMapping("/api/v1/orders")
 @RequiredArgsConstructor
-@Tag(name = "Orders", description = "Order creation with server-side pricing & immutable snapshots")
 public class OrderController {
+    private final OrderRepository orders;
+    private final CartRepository carts;
+    private final DroneRepository drones;
+    private final BuildService builds;
+    private final CommerceAccess access;
+    private final ObjectMapper json;
+    private final JdbcTemplate db;
 
-    private final OrderRepository orderRepository;
-    private final CartRepository cartRepository;
-    private final DroneRepository droneRepository;
-    private final DroneConfigurationRepository configRepository;
-    private final ObjectMapper objectMapper;
+    public record Checkout(@Size(max=500) String customerNote, BigDecimal expectedTotal,
+                           Map<UUID,Integer> expectedItems, String paymentMethod, Map<String,String> shippingAddress) {}
 
     @PostMapping
-    @Transactional
-    @Operation(summary = "Place order from current cart")
-    public ResponseEntity<Map<String, Object>> createOrder(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestBody Map<String, Object> body
-    ) throws Exception {
-        if (idempotencyKey != null) {
-            var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
-            if (existing.isPresent()) {
-                Order o = existing.get();
-                return ResponseEntity.ok(Map.of(
-                        "id", o.getId(),
-                        "orderNumber", o.getOrderNumber(),
-                        "status", o.getStatus(),
-                        "totalAmount", o.getTotalAmount()
-                ));
+    @Transactional(rollbackFor=Exception.class)
+    public ResponseEntity<?> create(@AuthenticationPrincipal UserPrincipal user,
+            @RequestHeader(value="Idempotency-Key",required=false) String key,
+            @Valid @RequestBody Checkout request) throws Exception {
+        UUID uid=user.getId();
+        if(key!=null && (key.isBlank() || key.length()>64))
+            throw new AppException(BAD_REQUEST,"INVALID_KEY","Invalid retry key");
+        access.lock(uid);
+        if(key!=null) {
+            var previous=orders.findByUserIdAndIdempotencyKey(uid,key);
+            if(previous.isPresent()) return ResponseEntity.ok(view(previous.get()));
+        }
+        Cart cart=carts.findByUserId(uid).orElseThrow(OrderController::empty);
+        if(cart.getItems().isEmpty()) throw empty();
+        var quantities=new HashMap<UUID,Integer>();
+        cart.getItems().forEach(i->quantities.put(i.getId(),i.getQuantity()));
+        if(request.expectedItems()!=null && !request.expectedItems().equals(quantities)) throw changed();
+
+        // No payment is collected in class. Preserve legacy delivery information only for explicit non-demo orders.
+        boolean demo=request.paymentMethod()==null || "DEMO".equals(request.paymentMethod());
+        var order=Order.builder().userId(uid).orderNumber("DL-"+UUID.randomUUID().toString().replace("-","").substring(0,24))
+                .status("PENDING").currency("USD").paymentStatus("UNPAID").paymentMethod(demo?"DEMO":"CARD_ONLINE")
+                .shippingAddressJson(demo || request.shippingAddress()==null?"{}":json.writeValueAsString(request.shippingAddress()))
+                .customerNote(request.customerNote()).idempotencyKey(key).build();
+        var bases=new TreeMap<UUID,Integer>();
+        var parts=new TreeMap<UUID,Integer>();
+        BigDecimal total=BigDecimal.ZERO;
+        for(var i:cart.getItems()){
+            var snapshot=new LinkedHashMap<String,Object>();
+            Drone drone;
+            String title;
+            BigDecimal price;
+            int qty=i.getQuantity();
+            if(i.getConfigurationId()!=null){
+                var cfg=access.owned(uid,i.getConfigurationId());
+                var quote=builds.revalidate(uid,cfg.getId());
+                drone=quote.drone();
+                title=cfg.getTitle();
+                price=quote.price();
+                snapshot.put("hullHex",quote.hull().getHexColor());
+                snapshot.put("hullName",quote.hull().getNameRu());
+                snapshot.put("colorPrice",quote.hull().getPriceModifier());
+                snapshot.put("colorScheme",quote.colorScheme());
+                snapshot.put("calculatedSpecs",quote.specs());
+                snapshot.put("sourceType",cfg.getSourceType());
+                snapshot.put("selectedComponents",quote.components().stream().map(c->{
+                    parts.merge(c.getId(),qty,Math::addExact);
+                    return Map.of("componentId",c.getId(),"slotKey",c.getSlot(),"name",c.getNameRu(),
+                            "nameEn",c.getNameEn(),"sku",c.getSku(),"priceDelta",c.getPriceDelta());
+                }).toList());
+            } else {
+                drone=drones.findById(i.getDroneId()).orElseThrow(OrderController::changed);
+                title=drone.getNameRu();
+                price=drone.getBasePrice();
+                snapshot.put("selectedComponents",List.of());
             }
+            if(!drone.isActive() || price.compareTo(i.getUnitPriceSnapshot())!=0) throw changed();
+            bases.merge(drone.getId(),qty,Math::addExact);
+            snapshot.put("baseDroneId",drone.getId());
+            snapshot.put("baseDroneName",drone.getNameRu());
+            snapshot.put("baseDroneNameEn",drone.getNameEn());
+            snapshot.put("basePrice",drone.getBasePrice());
+            snapshot.put("title",title);
+            snapshot.put("calculatedPrice",price);
+            BigDecimal line=price.multiply(BigDecimal.valueOf(qty));
+            total=total.add(line);
+            order.getItems().add(OrderItem.builder().order(order).droneId(i.getDroneId()).configurationId(i.getConfigurationId())
+                    .itemTitleSnapshot(title).configSnapshotJson(json.writeValueAsString(snapshot))
+                    .quantity(qty).unitPrice(price).lineTotal(line).build());
         }
-
-        Cart cart = cartRepository.findByUserId(principal.getId())
-                .orElseThrow(() -> new AppException(HttpStatus.BAD_REQUEST, "EMPTY_CART", "Cart is empty"));
-        if (cart.getItems().isEmpty()) {
-            throw new AppException(HttpStatus.BAD_REQUEST, "EMPTY_CART", "Cart is empty");
-        }
-
-        Order order = Order.builder()
-                .orderNumber("DL-" + System.currentTimeMillis())
-                .userId(principal.getId())
-                .status("PENDING")
-                .currency("USD")
-                .shippingAddressJson(objectMapper.writeValueAsString(body.getOrDefault("shippingAddress", Map.of())))
-                .paymentMethod(String.valueOf(body.getOrDefault("paymentMethod", "CARD_ONLINE")))
-                .paymentStatus("UNPAID")
-                .customerNote(body.get("customerNote") != null ? String.valueOf(body.get("customerNote")) : null)
-                .idempotencyKey(idempotencyKey)
-                .totalAmount(BigDecimal.ZERO)
-                .build();
-
-        BigDecimal total = BigDecimal.ZERO;
-        for (CartItem ci : cart.getItems()) {
-            String title = "Custom Drone";
-            BigDecimal serverPrice = ci.getUnitPriceSnapshot();
-            if (ci.getDroneId() != null) {
-                var d = droneRepository.findById(ci.getDroneId())
-                        .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "DRONE_NOT_FOUND", "Drone not found"));
-                if (d.getStockQty() < ci.getQuantity()) {
-                    throw new AppException(HttpStatus.CONFLICT, "OUT_OF_STOCK", "Insufficient stock for " + d.getSku());
-                }
-                d.setStockQty(d.getStockQty() - ci.getQuantity());
-                droneRepository.save(d);
-                title = d.getNameEn();
-                serverPrice = d.getBasePrice();
-            } else if (ci.getConfigurationId() != null) {
-                var c = configRepository.findById(ci.getConfigurationId())
-                        .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "CONFIG_NOT_FOUND", "Config not found"));
-                title = c.getTitle();
-                serverPrice = c.getCalculatedPrice();
-            }
-
-            BigDecimal lineTotal = serverPrice.multiply(BigDecimal.valueOf(ci.getQuantity()));
-            total = total.add(lineTotal);
-
-            order.getItems().add(OrderItem.builder()
-                    .order(order)
-                    .droneId(ci.getDroneId())
-                    .configurationId(ci.getConfigurationId())
-                    .itemTitleSnapshot(title)
-                    .configSnapshotJson("{}")
-                    .quantity(ci.getQuantity())
-                    .unitPrice(serverPrice)
-                    .lineTotal(lineTotal)
-                    .build());
-        }
-
+        if(request.expectedTotal()!=null && total.compareTo(request.expectedTotal())!=0) throw changed();
+        // Conditional updates serialize the last unit. Consistent lock order prevents opposite-cart deadlocks.
+        bases.forEach((id,n)->reserve("UPDATE drones SET stock_qty=stock_qty-? WHERE id=? AND is_active AND stock_qty>=?",id,n));
+        parts.forEach((id,n)->reserve("UPDATE components SET stock_qty=stock_qty-? WHERE id=? AND is_active AND stock_qty>=?",id,n));
         order.setTotalAmount(total);
-        Order saved = orderRepository.save(order);
         cart.getItems().clear();
-        cartRepository.save(cart);
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
-                "id", saved.getId(),
-                "orderNumber", saved.getOrderNumber(),
-                "status", saved.getStatus(),
-                "totalAmount", saved.getTotalAmount(),
-                "paymentStatus", saved.getPaymentStatus(),
-                "createdAt", saved.getCreatedAt()
-        ));
+        return ResponseEntity.status(CREATED).body(view(orders.saveAndFlush(order)));
     }
 
+    private void reserve(String sql,UUID id,int quantity){
+        if(db.update(sql,quantity,id,quantity)!=1)
+            throw new AppException(CONFLICT,"OUT_OF_STOCK","Insufficient stock. Reduce quantity or select another build.");
+    }
+    private static AppException empty(){return new AppException(BAD_REQUEST,"EMPTY_CART","Cart is empty");}
+    private static AppException changed(){return new AppException(CONFLICT,"CART_CHANGED","Cart or price changed. Review the cart and add changed items again.");}
+
     @GetMapping
-    @Operation(summary = "List orders for current user")
-    public ResponseEntity<List<Map<String, Object>>> listMyOrders(@AuthenticationPrincipal UserPrincipal principal) {
-        List<Map<String, Object>> list = orderRepository.findAllByUserIdOrderByCreatedAtDesc(principal.getId()).stream()
-                .map(o -> Map.<String, Object>of(
-                        "id", o.getId(),
-                        "orderNumber", o.getOrderNumber(),
-                        "status", o.getStatus(),
-                        "totalAmount", o.getTotalAmount(),
-                        "currency", o.getCurrency(),
-                        "paymentStatus", o.getPaymentStatus(),
-                        "createdAt", o.getCreatedAt()
-                ))
-                .toList();
-        return ResponseEntity.ok(list);
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> history(@AuthenticationPrincipal UserPrincipal user){
+        return orders.findAllByUserIdOrderByCreatedAtDesc(user.getId()).stream().map(this::view).toList();
+    }
+
+    private Map<String,Object> view(Order o){
+        var lines=o.getItems().stream().map(i->{
+            try {
+                return Map.of("id",i.getId(),"title",i.getItemTitleSnapshot(),"quantity",i.getQuantity(),
+                        "unitPrice",i.getUnitPrice(),"lineTotal",i.getLineTotal(),"snapshot",json.readTree(i.getConfigSnapshotJson()));
+            } catch(java.io.IOException e){throw new IllegalStateException("Invalid stored order snapshot",e);}
+        }).toList();
+        return Map.of("id",o.getId(),"orderNumber",o.getOrderNumber(),"status",o.getStatus(),"currency",o.getCurrency(),
+                "paymentStatus",o.getPaymentStatus(),"paymentMethod",o.getPaymentMethod(),"totalAmount",o.getTotalAmount(),
+                "createdAt",o.getCreatedAt(),"items",lines);
     }
 }

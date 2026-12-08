@@ -6,7 +6,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/dronelab}
     username: ${POSTGRES_USER:dronelab}
-    password: ${POSTGRES_PASSWORD:dronelab_secret}
+    password: ${POSTGRES_PASSWORD:}
     driver-class-name: org.postgresql.Driver
   jpa:
     open-in-view: false
@@ -27,7 +27,7 @@ server:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:ZGV2LW9ubHktZHJvbmUtbGFiLXN1cGVyLXNlY3JldC1rZXktMjU2LWJpdC1tb3JlLXRoYW4tMzItYnl0ZXM=}
+    secret: ${JWT_SECRET:}
     access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:2592000000}
   cors:

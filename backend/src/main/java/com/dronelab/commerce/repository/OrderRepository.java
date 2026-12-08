@@ -10,5 +10,5 @@ import java.util.UUID;
 public interface OrderRepository extends JpaRepository<Order, UUID> {
     List<Order> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
     Optional<Order> findByOrderNumber(String orderNumber);
-    Optional<Order> findByIdempotencyKey(String idempotencyKey);
+    Optional<Order> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
 }

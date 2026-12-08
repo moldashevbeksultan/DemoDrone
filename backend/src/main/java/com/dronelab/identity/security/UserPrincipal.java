@@ -14,6 +14,7 @@ import java.util.UUID;
 public class UserPrincipal implements UserDetails {
 
     private final UUID id;
+    private final long sessionVersion;
     private final String email;
     private final String password;
     private final User.Role role;
@@ -22,6 +23,7 @@ public class UserPrincipal implements UserDetails {
 
     public UserPrincipal(User user) {
         this.id = user.getId();
+        this.sessionVersion = user.getSessionVersion();
         this.email = user.getEmail();
         this.password = user.getPasswordHash();
         this.role = user.getRole();

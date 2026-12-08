@@ -14,7 +14,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/users")
@@ -34,26 +35,43 @@ public class UserController {
     }
 
     @PatchMapping("/me")
+    @org.springframework.transaction.annotation.Transactional
     @Operation(summary = "Update current user profile")
     public ResponseEntity<UserResponse> updateMe(
             @AuthenticationPrincipal UserPrincipal principal,
-            @RequestBody Map<String, String> updates
+            @RequestBody JsonNode updates
     ) {
-        User user = userRepository.findById(principal.getId())
+        User user = userRepository.findLockedById(principal.getId())
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found"));
 
-        if (updates.containsKey("fullName") && !updates.get("fullName").isBlank()) {
-            user.setFullName(updates.get("fullName").trim());
+        if (!updates.isObject() || updates.isEmpty()) throw invalid();
+        var fields = updates.fieldNames();
+        while (fields.hasNext()) {
+            String key = fields.next();
+            JsonNode value = updates.get(key);
+            if (!Set.of("fullName","phone","preferredLocale").contains(key)
+                    || !(value.isTextual() || ("phone".equals(key) && value.isNull()))) throw invalid();
         }
-        if (updates.containsKey("phone")) {
-            user.setPhone(updates.get("phone"));
+        if (updates.has("fullName")) {
+            String name = updates.get("fullName").asText().strip();
+            if (name.length()<2 || name.length()>120 || name.chars().anyMatch(Character::isISOControl)) throw invalid();
+            user.setFullName(name);
         }
-        if (updates.containsKey("preferredLocale")) {
-            String loc = updates.get("preferredLocale");
-            if ("ru".equals(loc) || "en".equals(loc)) {
-                user.setPreferredLocale(loc);
-            }
+        if (updates.has("phone")) {
+            String phone = updates.get("phone").asText("").strip();
+            if (!phone.isEmpty() && (!phone.matches("[+]?[0-9 ()-]{5,32}") || phone.length()>32
+                    || phone.chars().filter(Character::isDigit).count()<5)) throw invalid();
+            user.setPhone(phone.isEmpty() ? null : phone);
+        }
+        if (updates.has("preferredLocale")) {
+            String locale = updates.get("preferredLocale").asText();
+            if (!Set.of("ru","en").contains(locale)) throw invalid();
+            user.setPreferredLocale(locale);
         }
         return ResponseEntity.ok(userMapper.toResponse(userRepository.save(user)));
+    }
+
+    private AppException invalid() {
+        return new AppException(HttpStatus.BAD_REQUEST,"INVALID_PROFILE","Check name, phone and language");
     }
 }

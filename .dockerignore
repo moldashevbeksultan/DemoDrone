@@ -1,0 +1,14 @@
+**
+!web/
+!web/package*.json
+!web/tsconfig.json
+!web/vite.config.ts
+!web/index.html
+!web/src/
+!web/src/**
+!arena-engine/
+!arena-engine/src/
+!arena-engine/src/**
+!infra/
+!infra/nginx/
+!infra/nginx/web.conf

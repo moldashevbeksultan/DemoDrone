@@ -22,7 +22,13 @@ public class JwtService {
             @Value("${app.jwt.secret}") String base64Secret,
             @Value("${app.jwt.access-expiration-ms}") long accessExpirationMs
     ) {
-        byte[] keyBytes = Decoders.BASE64.decode(base64Secret);
+        byte[] keyBytes;
+        if (base64Secret.isBlank()) {
+            keyBytes = new byte[32];
+            new java.security.SecureRandom().nextBytes(keyBytes);
+        } else {
+            keyBytes = Decoders.BASE64.decode(base64Secret);
+        }
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
         this.accessExpirationMs = accessExpirationMs;
     }
@@ -34,6 +40,7 @@ public class JwtService {
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .subject(user.getId().toString())
+                .claim("sessionVersion",user.getSessionVersion())
                 .claim("email", user.getEmail())
                 .claim("role", user.getRole().name())
                 .claim("locale", user.getPreferredLocale())

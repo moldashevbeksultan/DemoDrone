@@ -1,74 +1,85 @@
-import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
-import { apiClient, extractApiError } from '../shared/api/apiClient';
-import { CartDto } from '../shared/api/types';
-import { useLanguage } from '../shared/i18n/LanguageContext';
-import { LoadingState, ErrorState, EmptyState } from '../shared/ui/FeedbackStates';
+import { apiClient } from '../shared/api/apiClient';
+import { LoadingState, ErrorState } from '../shared/ui/FeedbackStates';
+import { money, message, useCart } from './commerce';
+import './commerce.css';
 
-export const CartPage: React.FC = () => {
-  const { t } = useLanguage();
-  const [cart, setCart] = useState<CartDto | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = async () => {
-    setLoading(true);
-    setError(null);
+export function CartPage() {
+  const { cart, error, setError, busy, setBusy, load, ru } = useCart();
+  async function change(id: string, quantity?: number) {
+    setBusy(true);
     try {
-      const res = await apiClient.get<CartDto>('/cart');
-      setCart(res.data);
-    } catch (err) {
-      setError(extractApiError(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  const removeItem = async (itemId: string) => {
-    try {
-      await apiClient.delete(`/cart/items/${itemId}`);
+      if (quantity === undefined) await apiClient.delete('/cart/items/' + id);
+      else await apiClient.patch('/cart/items/' + id, { quantity });
       await load();
-    } catch (err) {
-      setError(extractApiError(err));
+    } catch (e) {
+      setError(message(e, ru));
+    } finally {
+      setBusy(false);
     }
-  };
-
+  }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <h1 style={{ fontSize: '1.6rem', fontWeight: 800 }}>{t('navCart')}</h1>
-      {loading && <LoadingState />}
-      {error && <ErrorState message={error} onRetry={() => void load()} />}
-      {!loading && !error && (!cart || cart.items.length === 0) && <EmptyState />}
-      {!loading && !error && cart && cart.items.length > 0 && (
-        <>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {cart.items.map((item) => (
-              <div key={item.id} className="glass-card" style={{ padding: 18, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontWeight: 700 }}>{item.title}</div>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-                    {item.quantity} × ${item.unitPrice} = <strong style={{ color: 'var(--neon-cyan)' }}>${item.lineTotal}</strong>
-                  </div>
-                </div>
-                <button className="btn-secondary" onClick={() => void removeItem(item.id)}>
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="glass-card" style={{ padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ fontSize: '1.2rem', fontWeight: 800 }}>
-              {t('total')}: <span style={{ color: 'var(--neon-cyan)' }}>${cart.totalAmount}</span>
-            </div>
-            <Link to="/checkout" className="btn-neon">{t('checkout')}</Link>
-          </div>
-        </>
+    <section className="shop">
+      <h1>{ru ? 'Корзина' : 'Cart'}</h1>
+      {error && <ErrorState message={error} onRetry={load} />}
+      {!cart && !error && <LoadingState />}
+      {cart && !cart.items.length && (
+        <p>
+          {ru ? 'Корзина пока пуста.' : 'Your cart is empty.'}{' '}
+          <Link to="/catalog">{ru ? 'Открыть каталог' : 'Browse drones'}</Link>
+        </p>
       )}
-    </div>
+      {cart?.items.map((i) => (
+        <article className="glass-card shop-row" key={i.id}>
+          <div>
+            <strong>{i.title}</strong>
+            <small>
+              {money(i.unitPrice)} × {i.quantity}
+            </small>
+          </div>
+          <div className="shop-actions">
+            <button
+              className="btn-secondary"
+              aria-label={ru ? 'Уменьшить' : 'Decrease'}
+              disabled={busy || i.quantity <= 1}
+              onClick={() => change(i.id, i.quantity - 1)}
+            >
+              −
+            </button>
+            <output>{i.quantity}</output>
+            <button
+              className="btn-secondary"
+              aria-label={ru ? 'Увеличить' : 'Increase'}
+              disabled={busy || i.quantity >= 99}
+              onClick={() => change(i.id, i.quantity + 1)}
+            >
+              +
+            </button>
+            <button
+              className="btn-secondary"
+              aria-label={ru ? 'Удалить' : 'Remove'}
+              disabled={busy}
+              onClick={() => change(i.id)}
+            >
+              <Trash2 size={18} />
+            </button>
+          </div>
+          <strong>{money(i.lineTotal)}</strong>
+        </article>
+      ))}
+      {!!cart?.items.length && (
+        <footer className="shop-row">
+          <strong>
+            {ru ? 'Итого' : 'Total'} {money(cart.totalAmount)}
+          </strong>
+          {!busy && (
+            <Link className="btn-neon" to="/checkout">
+              {ru ? 'Оформить заказ' : 'Checkout'}
+            </Link>
+          )}
+        </footer>
+      )}
+    </section>
   );
-};
+}

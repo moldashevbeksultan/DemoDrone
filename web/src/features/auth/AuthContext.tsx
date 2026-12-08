@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useState } from 'react';
+import { useLanguage } from '../../shared/i18n/LanguageContext';
 import { apiClient } from '../../shared/api/apiClient';
 import { AuthResponse, UserDto } from '../../shared/api/types';
 
 interface AuthContextValue {
   user: UserDto | null;
+  syncProfile: (profile: UserDto) => void;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (payload: {
@@ -14,21 +16,42 @@ interface AuthContextValue {
     preferredLocale?: 'ru' | 'en';
   }) => Promise<void>;
   logout: () => Promise<void>;
+  clearSession: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserDto | null>(() => {
+  const { setLocale } = useLanguage();
+  const readUser = (): UserDto | null => {
     const raw = localStorage.getItem('dronelab_user');
-    return raw ? (JSON.parse(raw) as UserDto) : null;
-  });
+    try { return raw && localStorage.getItem('dronelab_access_token') ? JSON.parse(raw) : null; }
+    catch { return null; }
+  };
+  const [user, setUser] = useState<UserDto | null>(readUser);
+  React.useEffect(() => {
+    const sync = () => setUser(readUser());
+    const clear = () => setUser(null);
+    window.addEventListener('storage', sync);
+    window.addEventListener('dronelab:logout', clear);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('dronelab:logout', clear);
+    };
+  }, []);
+
+  const syncProfile = (profile: UserDto) => {
+    if (readUser()?.id !== profile.id) return;
+    localStorage.setItem('dronelab_user', JSON.stringify(profile));
+    setUser(profile);
+  };
 
   const persistAuth = (data: AuthResponse) => {
     localStorage.setItem('dronelab_access_token', data.accessToken);
     localStorage.setItem('dronelab_refresh_token', data.refreshToken);
     localStorage.setItem('dronelab_user', JSON.stringify(data.user));
     setUser(data.user);
+    setLocale(data.user.preferredLocale);
   };
 
   const login = async (email: string, password: string) => {
@@ -56,6 +79,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     persistAuth(res.data);
   };
 
+  const clearSession = () => {
+    localStorage.removeItem('dronelab_access_token');
+    localStorage.removeItem('dronelab_refresh_token');
+    localStorage.removeItem('dronelab_user');
+    setUser(null);
+  };
+
   const logout = async () => {
     const refreshToken = localStorage.getItem('dronelab_refresh_token');
     try {
@@ -63,15 +93,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await apiClient.post('/auth/logout', { refreshToken });
       }
     } finally {
-      localStorage.removeItem('dronelab_access_token');
-      localStorage.removeItem('dronelab_refresh_token');
-      localStorage.removeItem('dronelab_user');
-      setUser(null);
+      clearSession();
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: Boolean(user), login, register, logout }}>
+    <AuthContext.Provider value={{ user, syncProfile, isAuthenticated: Boolean(user), login, register, logout, clearSession }}>
       {children}
     </AuthContext.Provider>
   );

@@ -15,6 +15,8 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return saved === 'en' ? 'en' : 'ru';
   });
 
+  React.useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+
   const setLocale = (next: Locale) => {
     setLocaleState(next);
     localStorage.setItem('dronelab_locale', next);

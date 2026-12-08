@@ -1,0 +1,176 @@
+.build-stack,
+.build-panel {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.build-panel {
+  padding: clamp(14px, 2vw, 24px);
+}
+.build-panel label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+.build-panel .input-dark {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.build-panel option {
+  background: #131b2e;
+  color: white;
+}
+.build-panel fieldset {
+  display: grid;
+  min-inline-size: 0;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.build-layout {
+  display: grid;
+  grid-template-columns: minmax(265px, 1fr) minmax(0, 1.7fr);
+  gap: 18px;
+  align-items: start;
+}
+.build-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.build-row.between {
+  justify-content: space-between;
+}
+.build-row button,
+.build-row a {
+  min-height: 44px;
+  padding: 9px 13px;
+}
+.build-note {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+.build-error {
+  color: #fca5a5;
+}
+.build-price {
+  font-size: 1.45rem;
+  color: var(--neon-cyan);
+  font-variant-numeric: tabular-nums;
+}
+.build-scene {
+  height: clamp(230px, 42vh, 480px);
+  min-width: 0;
+}
+.build-panel button:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+.build-panel h2 {
+  font-size: 1.15rem;
+}
+.build-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #8692a4;
+}
+.build-compact {
+  max-width: 780px;
+}
+@media (max-width: 780px) {
+  .build-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .build-scene {
+    height: clamp(210px, 65vw, 340px);
+  }
+  .build-panel .input-dark {
+    font-size: 16px;
+  }
+}
+.parts-grid,
+.parts-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 16px;
+}
+.parts-grid .build-panel {
+  display: flex;
+  flex-direction: column;
+}
+.parts-action {
+  margin-top: auto;
+}
+.parts-action a {
+  width: 100%;
+  text-align: center;
+}
+.build-options {
+  grid-row: 1 / span 2;
+}
+.build-view {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.build-layout {
+  grid-template-rows: auto 1fr;
+}
+@media (max-width: 780px) {
+  .build-options {
+    grid-row: 2;
+  }
+  .build-view {
+    grid-row: 1;
+  }
+  .build-view .build-row {
+    gap: 5px;
+  }
+  .build-view button {
+    min-width: 44px;
+    padding: 7px 9px;
+    font-size: 0.85rem;
+  }
+}
+@media (max-width: 780px) and (min-height: 650px) {
+  .build-view {
+    display: contents;
+  }
+  .build-view > .build-row {
+    grid-row: 1;
+  }
+  .build-preview {
+    grid-row: 2;
+    position: sticky;
+    top: 64px;
+    z-index: 2;
+    background: #0a1120;
+    border-radius: 14px;
+  }
+  .build-options {
+    grid-row: 3;
+  }
+  .build-layout > .build-panel:last-child {
+    grid-row: 4;
+  }
+  .build-preview .build-scene {
+    height: min(30svh, 250px);
+  }
+  .build-layout :is(input, select, button, a) {
+    scroll-margin-top: calc(34svh + 76px);
+  }
+}
+@media (min-width: 781px) {
+  .build-layout > .build-panel:last-child {
+    grid-column: 2;
+  }
+}

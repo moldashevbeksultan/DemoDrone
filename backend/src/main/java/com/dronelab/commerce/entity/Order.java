@@ -40,6 +40,7 @@ public class Order {
     @Builder.Default
     private String currency = "USD";
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "shipping_address_json", nullable = false, columnDefinition = "jsonb")
     private String shippingAddressJson;
 
@@ -52,7 +53,7 @@ public class Order {
     @Column(name = "customer_note")
     private String customerNote;
 
-    @Column(name = "idempotency_key", unique = true, length = 64)
+    @Column(name = "idempotency_key", length = 64)
     private String idempotencyKey;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)

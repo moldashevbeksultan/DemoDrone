@@ -1,6 +1,9 @@
 package com.dronelab.admin.controller;
 
-import com.dronelab.admin.dto.AdminOverviewDto;
+import com.dronelab.admin.TeacherService;
+import com.dronelab.admin.TeacherService.View;
+import com.dronelab.identity.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.dronelab.admin.dto.AdminUserDto;
 import com.dronelab.common.exception.AppException;
 import com.dronelab.identity.entity.User;
@@ -16,7 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,12 +32,35 @@ public class AdminController {
 
     private final UserRepository userRepository;
 
+    private final TeacherService teacher;
+
     @GetMapping("/analytics/overview")
-    @Operation(summary = "Get platform KPI overview")
-    public ResponseEntity<AdminOverviewDto> getOverview() {
-        long totalUsers = userRepository.count();
-        long activeUsers = userRepository.findAll().stream().filter(User::isActive).count();
-        return ResponseEntity.ok(new AdminOverviewDto(totalUsers, activeUsers, 0L, BigDecimal.ZERO));
+    public Map<String,Object> overview() {
+        return teacher.overview();
+    }
+
+    @GetMapping("/{section:students|builds|orders|inventory}")
+    public Map<String,Object> list(@PathVariable String section, @RequestParam(defaultValue="") String q,
+            @RequestParam(required=false) UUID userId, @RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="20") int size) {
+        return teacher.list(View.valueOf(section.toUpperCase(Locale.ROOT)),q,userId,page,size);
+    }
+
+    @GetMapping("/{section:students|builds|orders}/{id}")
+    public Map<String,Object> detail(@PathVariable String section,@PathVariable UUID id) {
+        return teacher.detail(View.valueOf(section.toUpperCase(Locale.ROOT)),id);
+    }
+
+    @PatchMapping("/orders/{id}/status")
+    public Map<String,Object> changeStatus(@PathVariable UUID id,@RequestBody TeacherService.Change change,
+            @AuthenticationPrincipal UserPrincipal actor) {
+        return teacher.change(id,change,actor.getId());
+    }
+
+    @PostMapping("/inventory/{kind}/{id}/replenish")
+    public Map<String,Integer> replenish(@PathVariable String kind,@PathVariable UUID id,
+            @RequestBody TeacherService.Restock request,@AuthenticationPrincipal UserPrincipal actor) {
+        return teacher.replenish(kind,id,request,actor.getId());
     }
 
     @GetMapping("/users")
@@ -59,12 +85,13 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/status")
+    @org.springframework.transaction.annotation.Transactional
     @Operation(summary = "Enable or disable a user account")
     public ResponseEntity<Map<String, Object>> toggleUserStatus(
             @PathVariable UUID id,
             @RequestParam boolean active
     ) {
-        User user = userRepository.findById(id)
+        User user = userRepository.findLockedById(id)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found"));
         user.setActive(active);
         userRepository.save(user);

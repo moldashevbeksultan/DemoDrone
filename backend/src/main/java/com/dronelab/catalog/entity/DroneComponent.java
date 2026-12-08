@@ -52,6 +52,9 @@ public class DroneComponent {
     @Column(name = "required_glb_name", nullable = false, length = 120)
     private String requiredGlbName;
 
+    @Column(name = "stock_qty", nullable = false)
+    private int stockQty;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 }

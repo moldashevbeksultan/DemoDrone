@@ -12,7 +12,15 @@ import java.util.UUID;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     Optional<RefreshToken> findByTokenHash(String tokenHash);
+
+    @Query("select r.user.id from RefreshToken r where r.tokenHash=:hash")
+    Optional<UUID> ownerId(@Param("hash") String hash);
+
+    @Modifying
+    @Query("update RefreshToken r set r.revokedAt=:now where r.user.id=:user and r.revokedAt is null")
+    int revokeUser(@Param("user") UUID user,@Param("now") Instant now);
 
     @Modifying
     @Query("UPDATE RefreshToken r SET r.revokedAt = :now WHERE r.tokenFamily = :family AND r.revokedAt IS NULL")

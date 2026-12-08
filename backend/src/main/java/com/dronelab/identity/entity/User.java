@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 @Getter
 @Setter
@@ -31,6 +32,9 @@ public class User {
 
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
+
+    @Column(name="session_version",nullable=false)
+    private long sessionVersion;
 
     @Column(name = "full_name", nullable = false, length = 120)
     private String fullName;

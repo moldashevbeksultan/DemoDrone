@@ -1,17 +1,14 @@
 package com.dronelab.arena.dto;
 
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-
+import jakarta.validation.constraints.*;
 import java.util.UUID;
 
 public record ArenaSessionRequest(
-        @NotBlank String trackSlug,
-        @NotBlank String gameMode,
+        @NotBlank @Pattern(regexp = "neon-canyon|training-field") String trackSlug,
+        @NotBlank @Pattern(regexp = "RACING|OBSTACLE_COURSE|TIME_CHALLENGE|FLIGHT_TEST") String gameMode,
         UUID configurationId,
-        @Min(0) int score,
-        @Min(0) int lapTimeMs,
-        @Min(0) int checkpointsPassed,
-        @NotBlank String clientPlatform
-) {
-}
+        @Min(0) @Max(2000) int score,
+        @Min(1) int lapTimeMs,
+        @Min(1) @Max(8) int checkpointsPassed,
+        @NotBlank @Pattern(regexp = "WEB|ANDROID|IOS") String clientPlatform
+) {}

@@ -4,7 +4,7 @@ import com.dronelab.catalog.repository.DroneRepository;
 import com.dronelab.commerce.entity.Favorite;
 import com.dronelab.commerce.repository.FavoriteRepository;
 import com.dronelab.common.exception.AppException;
-import com.dronelab.customizer.repository.DroneConfigurationRepository;
+import com.dronelab.commerce.CommerceAccess;
 import com.dronelab.identity.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,9 +25,10 @@ import java.util.UUID;
 @Tag(name = "Favorites", description = "User favorites synced across Web & Android")
 public class FavoriteController {
 
+    private final CommerceAccess access;
     private final FavoriteRepository favoriteRepository;
     private final DroneRepository droneRepository;
-    private final DroneConfigurationRepository configurationRepository;
+
 
     @GetMapping
     @Operation(summary = "List user favorites")
@@ -47,7 +48,7 @@ public class FavoriteController {
                             price = d.getBasePrice();
                         }
                     } else if (fav.getConfigurationId() != null) {
-                        var c = configurationRepository.findById(fav.getConfigurationId()).orElse(null);
+                        var c = access.owned(principal.getId(),fav.getConfigurationId());
                         if (c != null) {
                             title = c.getTitle();
                             price = c.getCalculatedPrice();
@@ -59,12 +60,20 @@ public class FavoriteController {
         return ResponseEntity.ok(result);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping
     @Operation(summary = "Add drone or configuration to favorites")
     public ResponseEntity<Map<String, Object>> addFavorite(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestBody Map<String, UUID> body
     ) {
+        access.lock(principal.getId());
+        access.validateTarget(principal.getId(),body.get("droneId"),body.get("configurationId"));
+        for(var existing:favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(principal.getId())){
+            if(java.util.Objects.equals(existing.getDroneId(),body.get("droneId")) &&
+               java.util.Objects.equals(existing.getConfigurationId(),body.get("configurationId")))
+                return ResponseEntity.ok(Map.of("id",existing.getId()));
+        }
         Favorite fav = favoriteRepository.save(Favorite.builder()
                 .userId(principal.getId())
                 .droneId(body.get("droneId"))

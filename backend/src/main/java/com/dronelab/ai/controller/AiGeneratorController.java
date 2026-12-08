@@ -20,6 +20,14 @@ public class AiGeneratorController {
 
     private final AiDroneGeneratorService aiDroneGeneratorService;
 
+    @org.springframework.beans.factory.annotation.Value("${app.ai.api-key:}")
+    private String key;
+
+    @GetMapping("/mode")
+    public java.util.Map<String,Boolean> mode() {
+        return java.util.Map.of("local",key.isBlank());
+    }
+
     @PostMapping("/generate")
     @Operation(summary = "Generate a compatible civil/sports drone configuration from natural language")
     public ResponseEntity<AiGenerateResponse> generate(

@@ -1,0 +1,8 @@
+DRONE LAB classroom for Windows x64
+Project and application source: https://github.com/moldashevbeksultan/DemoDrone
+Eclipse Temurin OpenJDK 17.0.21.1+2 JRE, GPLv2 with Classpath Exception.
+See runtime/java/legal and https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.21.1%2B2 for corresponding source archives.
+PostgreSQL 18.7 Windows binaries distributed by EDB. See runtime/pgsql/server_license.txt
+and runtime/pgsql/commandlinetools_3rd_party_licenses.txt.
+Microsoft Visual C++ Redistributable x64 is provided under Microsoft's redistributable terms.
+Third-party components retain their respective licenses.

@@ -10,6 +10,8 @@ db.key
 jwt.key
 *.dump
 ~$*
+/Install-DroneLab.exe
+/Install-DroneLab.exe.sha256
 .lesson/
 *.log
 *.pid

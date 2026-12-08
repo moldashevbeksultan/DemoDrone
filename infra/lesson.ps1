@@ -1,7 +1,8 @@
 param(
     [string]$LanIP, [int]$Port=8080, [int]$DatabasePort=55432,
     [string]$DataRoot=(Join-Path $env:LOCALAPPDATA 'DroneLabClassroom'),
-    [switch]$Stop, [switch]$Rebuild, [switch]$ShowLogin, [switch]$NoBrowser
+    [switch]$Stop, [switch]$Rebuild, [switch]$ShowLogin, [switch]$NoBrowser,
+    [switch]$BackupBeforeUpgrade
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
@@ -18,6 +19,12 @@ function Secret {
 }
 function Checked([string]$what) { if($LASTEXITCODE -ne 0){throw "$what failed (exit $LASTEXITCODE)"} }
 function Find-Tool([string]$name,[string[]]$paths) {
+    if(Test-Path "$root\runtime"){
+        $folder=if($name -eq 'java.exe'){'java'}else{'pgsql'}
+        $bundled="$root\runtime\$folder\bin\$name"
+        if(!(Test-Path $bundled)){throw "Bundled tool missing: $name. Run Install-DroneLab.exe again."}
+        return $bundled
+    }
     foreach($pattern in $paths){
         if(!$pattern){continue}
         $file=Get-Item -Path $pattern -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
@@ -35,6 +42,11 @@ function Show-Teacher {
 }
 if($ShowLogin){Show-Teacher;return}
 $pg=Split-Path (Find-Tool 'pg_ctl.exe' @("$env:ProgramFiles\PostgreSQL\*\bin\pg_ctl.exe"))
+# PostgreSQL initdb can pass the installation path through the Windows ANSI
+# code page when loading extensions. Use its ASCII alias where available.
+if(Test-Path "$root\runtime"){
+    $pg=(New-Object -ComObject Scripting.FileSystemObject).GetFolder($pg).ShortPath
+}
 $live=$null
 if(Test-Path $stateFile){
     $state=Get-Content $stateFile -Raw | ConvertFrom-Json
@@ -55,7 +67,8 @@ if(!$LanIP){
         Sort-Object @{Expression={if($_.InterfaceAlias -match 'Wi-Fi|Wireless'){0}else{1}}},@{Expression={$_.NetIPv4Interface.InterfaceMetric}}
     $LanIP=($net | ForEach-Object {$_.IPv4Address.IPAddress} | Where-Object {$_ -notlike '169.254.*'} | Select-Object -First 1)
 }
-if(!$LanIP -or ([ipaddress]$LanIP).AddressFamily -ne 'InterNetwork'){throw 'Connect to classroom Wi-Fi or pass -LanIP with the IPv4 address of this laptop.'}
+if(!$LanIP){$LanIP='127.0.0.1'}
+if(([ipaddress]$LanIP).AddressFamily -ne 'InterNetwork'){throw 'Pass an IPv4 address with -LanIP.'}
 if($Port -lt 1 -or $Port -gt 65535 -or $DatabasePort -lt 1 -or $DatabasePort -gt 65535){throw 'Invalid port.'}
 $url="http://$($LanIP):$Port"
 $local="http://127.0.0.1:$Port"
@@ -97,7 +110,8 @@ if(!$live){
         Copy-Item 'backend\target\dronelab-backend-0.1.0-SNAPSHOT.jar' "$run\app.jar" -Force
     }
     if(!(Test-Path "$data\PG_VERSION")){
-        & "$pg\initdb.exe" -D $data --encoding=UTF8 --locale=C -U lesson --auth=scram-sha-256 "--pwfile=$DataRoot\db.key"
+        $share=Join-Path (Split-Path $pg) 'share'
+        & "$pg\initdb.exe" -L $share -D $data --encoding=UTF8 --locale=C -U lesson --auth=scram-sha-256 "--pwfile=$DataRoot\db.key"
         Checked 'Database initialization'
     }
     & "$pg\pg_ctl.exe" -D $data status *> $null
@@ -114,12 +128,14 @@ if(!$live){
     if($found -ne '1'){
         & "$pg\createdb.exe" -h 127.0.0.1 -p $DatabasePort -U lesson dronelab
         Checked 'Create lesson database'
+    }elseif($BackupBeforeUpgrade){
+        & "$PSScriptRoot\backup.ps1" -DataRoot $DataRoot -DatabasePort $DatabasePort
     }
     $env:DB_URL="jdbc:postgresql://127.0.0.1:$DatabasePort/dronelab"
     $env:JWT_SECRET=Get-Content "$DataRoot\jwt.key"
     $env:DRONELAB_TEACHER_FILE=(Resolve-Path -LiteralPath $credentials).Path
     $env:SERVER_PORT="$Port"
-    $env:SERVER_ADDRESS='0.0.0.0'
+    $env:SERVER_ADDRESS=if($LanIP -eq '127.0.0.1'){'127.0.0.1'}else{'0.0.0.0'}
     $env:SPRING_PROFILES_ACTIVE='prod'
     $env:LESSON_URL=$url
     $env:CORS_ALLOWED_ORIGINS="$url,$local,http://localhost:$Port"
@@ -141,7 +157,9 @@ foreach($i in 1..90){
 if(!$ready){throw "Startup check failed. Read $DataRoot\server.log and server.err"}
 Write-Host "Teacher: $local/admin"
 Write-Host "Project the QR page: $local/join"
-Write-Host "Students: $url/register"
+if($LanIP -eq '127.0.0.1'){
+    Write-Host 'Local mode. Connect to classroom Wi-Fi and start the lesson again for student access.'
+}else{Write-Host "Students: $url/register"}
 Write-Host "Private login file: $credentials"
 Write-Host 'Use Stop-Lesson.cmd after class.'
 if(!$NoBrowser){Start-Process "$local/admin"}

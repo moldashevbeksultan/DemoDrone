@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dronelab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dronelab}
+      POSTGRES_USER: ${POSTGRES_USER:-dronelab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dronelab_secret}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - dronelab_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dronelab} -d ${POSTGRES_DB:-dronelab}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dronelab_pgdata:

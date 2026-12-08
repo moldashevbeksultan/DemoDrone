@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DRONE LAB</string>
+    <string name="tagline">Гражданские и спортивные БПЛА</string>
+    <string name="login_title">Вход в аккаунт</string>
+    <string name="register_title">Регистрация</string>
+    <string name="email_hint">Email</string>
+    <string name="password_hint">Пароль</string>
+    <string name="full_name_hint">Имя и фамилия</string>
+    <string name="phone_hint">Телефон (необязательно)</string>
+    <string name="btn_login">Войти</string>
+    <string name="btn_register">Зарегистрироваться</string>
+    <string name="no_internet">Нет подключения к интернету</string>
+    <string name="nav_home">Главная</string>
+    <string name="nav_catalog">Каталог</string>
+    <string name="nav_cart">Корзина</string>
+    <string name="nav_profile">Профиль</string>
+</resources>

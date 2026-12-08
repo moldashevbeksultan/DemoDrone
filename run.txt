@@ -1,0 +1,30 @@
+DRONE LAB — БЫСТРЫЙ ЗАПУСК
+
+1. Открой Docker Desktop и дождись запуска.
+
+2. Открой PowerShell №1:
+cd "D:\Android Labka\DeatDron"
+docker start dronelab-postgres
+docker start dronelab-backend
+
+3. Открой PowerShell №2:
+cd "D:\Android Labka\DeatDron\web"
+npm run dev -- --host 0.0.0.0
+
+4. Открой сайт на ноутбуке:
+http://localhost:5173
+
+5. Участникам дай ссылку:
+http://10.31.4.99:5173
+
+6. Все участники должны быть подключены к той же Wi-Fi сети, что и ноутбук.
+
+7. Во время показа не закрывай Docker Desktop и окна PowerShell.
+
+ПОСЛЕ ПОКАЗА:
+В окне frontend нажми CTRL + C.
+В PowerShell выполни:
+docker stop dronelab-backend
+docker stop dronelab-postgres
+
+ГОТОВО. УДАЧНОЙ ЗАЩИТЫ!

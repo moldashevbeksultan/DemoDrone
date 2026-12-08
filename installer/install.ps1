@@ -28,10 +28,14 @@ try {
     New-Item -ItemType Directory -Force -Path $menu,$desktop|Out-Null
     $shell=New-Object -ComObject WScript.Shell
     function Shortcut($folder,$name,$file){
-        $link=$shell.CreateShortcut((Join-Path $folder ("DRONE LAB"+$name+'.lnk')))
+        # WScript can lose Cyrillic filenames on English Windows. Save under
+        # an ASCII name and let Unicode file APIs assign the display name.
+        $tmp=Join-Path $app ($file+'.lnk')
+        $link=$shell.CreateShortcut($tmp)
         $link.TargetPath=Join-Path $app $file
         $link.WorkingDirectory=$app
         $link.Save()
+        [IO.File]::Copy($tmp,(Join-Path $folder ("DRONE LAB"+$name+'.lnk')),$true)
     }
     foreach($folder in @($desktop,$menu)|Select-Object -Unique){
         Shortcut $folder '' 'Start-Lesson.cmd'
@@ -45,7 +49,7 @@ try {
     'Installation completed.'|Set-Content $log -Encoding UTF8
     if(!$TestMode){Start-Process "http://127.0.0.1:$Port/admin"}
 }catch{
-    ($_ | Out-String)|Set-Content $log -Encoding UTF8
+    @($_.Exception.Message,$_.ScriptStackTrace,($_ | Out-String))|Set-Content $log -Encoding UTF8
     Write-Error $_
     exit 1
 }

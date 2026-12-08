@@ -9,6 +9,7 @@ function Install {
     $handle=$proc.Handle
     if(!$proc.WaitForExit(300000)){throw 'Installer timeout'}
     if($proc.ExitCode -or !(Test-Path "$root\current.txt")){
+        if(Test-Path "$root\install.log"){Get-Content "$root\install.log" -First 8 | Write-Host}
         foreach($file in "$log.err","$root\install.log","$root\data\postgres.log","$root\data\server.err","$root\data\server.log"){
             if(Test-Path $file){
                 Get-Content $file -Tail 80 | Where-Object {$_ -match 'error|failed|exception|fatal|denied|cannot|invalid|missing|not found' -and $_ -notmatch 'password|secret|token'} | Write-Host

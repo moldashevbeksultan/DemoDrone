@@ -50,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum -c Install-DroneLab.exe.sha256
+          tr -d '\r' < Install-DroneLab.exe.sha256 | sha256sum -c -
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "DRONE LAB для Windows x64" \
             --notes "Скачайте Install-DroneLab.exe и запустите его на ноутбуке преподавателя. Java и PostgreSQL входят в комплект. Для первого входа откройте ярлык DRONE LAB - Вход преподавателя. Установщик без цифровой подписи. Контрольная сумма SHA-256 приложена." \

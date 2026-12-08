@@ -6,8 +6,16 @@ $root=Join-Path $env:TEMP ('Drone Lab '+$suffix+' '+[guid]::NewGuid().ToString('
 $base="http://127.0.0.1:$Port"
 function Install {
     $log=$root+[guid]::NewGuid().ToString();$proc=Start-Process $exe -ArgumentList @('--test',('"' + $root + '"'),$Port,$DatabasePort) -WindowStyle Hidden -PassThru -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
+    $handle=$proc.Handle
     if(!$proc.WaitForExit(300000)){throw 'Installer timeout'}
-    if($proc.ExitCode){throw "Installer failed. See $root\install.log"}
+    if($proc.ExitCode -or !(Test-Path "$root\current.txt")){
+        foreach($file in "$log.err","$root\install.log","$root\data\postgres.log","$root\data\server.err","$root\data\server.log"){
+            if(Test-Path $file){
+                Get-Content $file -Tail 80 | Where-Object {$_ -match 'error|failed|exception|fatal|denied|cannot|invalid|missing|not found' -and $_ -notmatch 'password|secret|token'} | Write-Host
+            }
+        }
+        throw "Installer failed. See $root\install.log"
+    }
 }
 function Login {
     $lines=Get-Content "$root\data\teacher.txt" -Encoding UTF8
@@ -26,7 +34,8 @@ try {
     $app=Get-Content "$root\current.txt" -Encoding UTF8
     if(!(Test-Path "$root\shortcuts\DRONE LAB.lnk")){throw 'No desktop shortcut'}
     $state=Get-Content "$root\data\server.json" -Raw|ConvertFrom-Json
-    if((Get-Process -Id $state.process).Path -ne "$app\runtime\java\bin\java.exe"){throw 'Wrong Java'}
+    $fs=New-Object -ComObject Scripting.FileSystemObject
+    if($fs.GetFile((Get-Process -Id $state.process).Path).ShortPath -ne $fs.GetFile("$app\runtime\java\bin\java.exe").ShortPath){throw 'Wrong Java'}
     if((Invoke-RestMethod "$base/api/v1/drones?size=100").totalElements -ne 24){throw 'Catalog'}
     Login
     $hash=(Get-FileHash "$root\data\teacher.txt").Hash
